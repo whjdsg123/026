@@ -15,7 +15,7 @@ class FeeService:
         return round(area * fee_rate, 2)
     
     @staticmethod
-    def freeze_monthly_fee(owner_id, property_id, year, month):
+    def freeze_monthly_fee(owner_id, property_id, year, month, freeze_type='manual', triggered_by=None, remark=None):
         property_obj = Property.query.get(property_id)
         if not property_obj:
             return None, '房产不存在'
@@ -39,7 +39,10 @@ class FeeService:
             freeze_year=year,
             freeze_month=month,
             frozen_amount=monthly_fee,
-            is_active=True
+            freeze_type=freeze_type,
+            is_active=True,
+            triggered_by=triggered_by,
+            remark=remark
         )
         
         owner = Owner.query.get(owner_id)
@@ -53,7 +56,7 @@ class FeeService:
         return freeze, None
     
     @staticmethod
-    def batch_freeze_monthly_fees(year, month):
+    def batch_freeze_monthly_fees(year, month, triggered_by=None):
         properties = Property.query.filter(
             Property.owner_id.isnot(None),
             Property.status.in_(['已入住', '装修中'])
@@ -61,7 +64,11 @@ class FeeService:
         
         results = []
         for prop in properties:
-            freeze, msg = FeeService.freeze_monthly_fee(prop.owner_id, prop.id, year, month)
+            freeze, msg = FeeService.freeze_monthly_fee(
+                prop.owner_id, prop.id, year, month, 
+                freeze_type='auto', triggered_by=triggered_by,
+                remark=f'系统自动冻结{year}年{month}月物业费'
+            )
             results.append({
                 'property_id': prop.id,
                 'success': freeze is not None,

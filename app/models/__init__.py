@@ -214,9 +214,12 @@ class FeeFreeze(db.Model):
     freeze_year = db.Column(db.Integer, nullable=False)
     freeze_month = db.Column(db.Integer, nullable=False)
     frozen_amount = db.Column(db.Float, nullable=False)
+    freeze_type = db.Column(db.String(20), default='manual')
     is_active = db.Column(db.Boolean, default=True)
     freeze_date = db.Column(db.DateTime, default=datetime.utcnow)
     release_date = db.Column(db.DateTime)
+    triggered_by = db.Column(db.Integer, db.ForeignKey('users.id'))
+    remark = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -230,9 +233,12 @@ class FeeFreeze(db.Model):
             'freeze_year': self.freeze_year,
             'freeze_month': self.freeze_month,
             'frozen_amount': self.frozen_amount,
+            'freeze_type': self.freeze_type,
             'is_active': self.is_active,
             'freeze_date': self.freeze_date.isoformat() if self.freeze_date else None,
             'release_date': self.release_date.isoformat() if self.release_date else None,
+            'triggered_by': self.triggered_by,
+            'remark': self.remark,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
 

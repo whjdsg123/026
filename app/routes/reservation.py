@@ -255,3 +255,62 @@ def get_owner_level():
         'reservation_days': level_config.get('reservation_days'),
         'max_reservations': level_config.get('max_reservations')
     })
+
+
+@reservation_bp.route('/scan/validate', methods=['POST'])
+def validate_qr_code():
+    data = request.get_json() or {}
+    qr_data = data.get('qr_data')
+    
+    if not qr_data:
+        return jsonify({'message': '请提供二维码数据'}), 400
+    
+    reservation, error, validation_info = ReservationService.validate_qr_code(qr_data)
+    
+    result = {
+        'valid': reservation is not None and error is None,
+        'error': error
+    }
+    
+    if validation_info:
+        result['validation_info'] = validation_info
+    
+    if reservation:
+        result['reservation'] = reservation.to_dict()
+    
+    status_code = 200 if (reservation is not None or not error) else 400
+    if error and '预约还未开始' in error:
+        status_code = 200
+    elif error and '预约已过期' in error:
+        status_code = 200
+    elif error and '已签到' in error:
+        status_code = 200
+    
+    return jsonify(result), status_code
+
+
+@reservation_bp.route('/scan/check-in', methods=['POST'])
+def scan_check_in():
+    data = request.get_json() or {}
+    qr_data = data.get('qr_data')
+    
+    if not qr_data:
+        return jsonify({'message': '请提供二维码数据'}), 400
+    
+    reservation, error, info = ReservationService.scan_and_check_in(qr_data)
+    
+    if error and not reservation:
+        return jsonify({'message': error}), 400
+    
+    result = {
+        'success': reservation is not None and error is None,
+        'message': '签到成功' if (reservation and not error) else error
+    }
+    
+    if info:
+        result['validation_info'] = info
+    
+    if reservation:
+        result['reservation'] = reservation.to_dict()
+    
+    return jsonify(result)

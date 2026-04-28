@@ -25,11 +25,17 @@ class ComplaintService:
         return f'CP{date_prefix}{seq:04d}'
     
     @staticmethod
-    def check_duplicate(title, content, submitter_id, threshold=0.7):
+    def check_duplicate(title, content, submitter_id, threshold=0.7, days_range=1):
+        from datetime import timedelta
+        
+        start_time = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        if days_range > 0:
+            start_time = start_time - timedelta(days=days_range - 1)
+        
         recent_complaints = Complaint.query.filter(
             Complaint.submitter_id == submitter_id,
             Complaint.status.notin_(['已关闭', '已合并']),
-            Complaint.submit_time >= datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+            Complaint.submit_time >= start_time
         ).all()
         
         for complaint in recent_complaints:
@@ -38,18 +44,39 @@ class ComplaintService:
             content_similarity = SequenceMatcher(None, content, complaint.content or '').ratio()
             
             if title_similarity >= threshold or content_similarity >= threshold:
-                return True, complaint.id
+                return True, complaint.id, {
+                    'title_similarity': title_similarity,
+                    'content_similarity': content_similarity,
+                    'existing_complaint': {
+                        'id': complaint.id,
+                        'complaint_number': complaint.complaint_number,
+                        'title': complaint.title,
+                        'status': complaint.status,
+                        'submit_time': complaint.submit_time.isoformat() if complaint.submit_time else None
+                    }
+                }
         
-        return False, None
+        return False, None, None
     
     @staticmethod
     def create_complaint(submitter_id, data):
         title = data.get('title', '')
         content = data.get('content', '')
+        threshold = data.get('duplicate_threshold', 0.7)
+        days_range = data.get('duplicate_days_range', 1)
         
-        is_duplicate, duplicate_of_id = ComplaintService.check_duplicate(
-            title, content, submitter_id
+        is_duplicate, duplicate_of_id, duplicate_info = ComplaintService.check_duplicate(
+            title, content, submitter_id, threshold, days_range
         )
+        
+        status = '待审核'
+        if is_duplicate:
+            if data.get('ignore_duplicate', False):
+                status = '待审核'
+                is_duplicate = False
+                duplicate_of_id = None
+            else:
+                status = '疑似重复'
         
         complaint = Complaint(
             complaint_number=ComplaintService.generate_complaint_number(),
@@ -59,7 +86,7 @@ class ComplaintService:
             content=content,
             is_duplicate=is_duplicate,
             duplicate_of_id=duplicate_of_id,
-            status='待审核' if not is_duplicate else '疑似重复'
+            status=status
         )
         
         db.session.add(complaint)
@@ -85,7 +112,11 @@ class ComplaintService:
             related_id=complaint.id
         )
         
-        return complaint, None
+        result = complaint.to_dict()
+        if duplicate_info:
+            result['duplicate_info'] = duplicate_info
+        
+        return result, None
     
     @staticmethod
     def get_complaints(submitter_id=None, status=None, complaint_type=None, page=1, per_page=20):

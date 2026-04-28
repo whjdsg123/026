@@ -5,6 +5,7 @@ from app.services.complaint_service import ComplaintService
 from app.services.reservation_service import ReservationService
 from app.services.notification_service import NotificationService
 from app.services.todo_service import TodoService
+from app.services.meter_service import MeterReadingService
 
 __all__ = [
     'PropertyService',
@@ -13,5 +14,6 @@ __all__ = [
     'ComplaintService',
     'ReservationService',
     'NotificationService',
-    'TodoService'
+    'TodoService',
+    'MeterReadingService'
 ]

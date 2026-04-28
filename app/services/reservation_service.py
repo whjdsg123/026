@@ -382,6 +382,89 @@ class ReservationService:
             })
         
         return available_slots
+    
+    @staticmethod
+    def validate_qr_code(qr_data):
+        if not qr_data:
+            return None, '二维码数据为空', None
+        
+        parts = qr_data.split(':')
+        if len(parts) < 4 or parts[0] != 'reservation':
+            return None, '无效的二维码格式', None
+        
+        reservation_number = parts[1]
+        owner_id = int(parts[2]) if len(parts) > 2 else None
+        facility_id = int(parts[3]) if len(parts) > 3 else None
+        
+        reservation = Reservation.query.filter_by(
+            reservation_number=reservation_number
+        ).first()
+        
+        if not reservation:
+            return None, '预约不存在', None
+        
+        if reservation.owner_id != owner_id:
+            return None, '二维码与预约不匹配', None
+        
+        if reservation.facility_id != facility_id:
+            return None, '设施不匹配', None
+        
+        today = date.today()
+        if reservation.reservation_date != today:
+            return None, f'预约日期为{reservation.reservation_date}，今天无法使用', None
+        
+        now = datetime.now().time()
+        start_time = reservation.start_time
+        end_time = reservation.end_time
+        
+        grace_minutes = 30
+        from datetime import timedelta
+        grace_start = (datetime.combine(today, start_time) - timedelta(minutes=grace_minutes)).time()
+        grace_end = (datetime.combine(today, end_time) + timedelta(minutes=grace_minutes)).time()
+        
+        if now < grace_start:
+            return None, f'预约还未开始，预约时间为{start_time}', reservation
+        
+        if now > grace_end:
+            return None, f'预约已过期，预约结束时间为{end_time}', reservation
+        
+        if reservation.status == '已签到':
+            return None, '已签到，请勿重复签到', reservation
+        
+        if reservation.status == '已完成':
+            return None, '预约已完成', reservation
+        
+        if reservation.status not in ['已确认']:
+            return None, f'预约状态异常，当前状态：{reservation.status}', reservation
+        
+        validation_info = {
+            'reservation_number': reservation.reservation_number,
+            'owner_id': reservation.owner_id,
+            'facility_id': reservation.facility_id,
+            'facility_name': reservation.facility.name if reservation.facility else None,
+            'reservation_date': str(reservation.reservation_date),
+            'start_time': str(reservation.start_time),
+            'end_time': str(reservation.end_time),
+            'status': reservation.status,
+            'can_check_in': True
+        }
+        
+        return reservation, None, validation_info
+    
+    @staticmethod
+    def scan_and_check_in(qr_data, check_in_method='qr_code'):
+        reservation, error, info = ReservationService.validate_qr_code(qr_data)
+        
+        if error and not reservation:
+            return None, error, None
+        
+        if reservation and reservation.status == '已确认':
+            result, check_in_error = ReservationService.check_in(reservation.id, check_in_method)
+            if check_in_error:
+                return None, check_in_error, None
+            return result, None, info
+        
+        return reservation, error, info
 
 
 from app.services.notification_service import NotificationService

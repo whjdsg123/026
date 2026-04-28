@@ -29,6 +29,7 @@ def create_app(config_name='default'):
     from app.routes.complaint import complaint_bp
     from app.routes.reservation import reservation_bp
     from app.routes.notification import notification_bp
+    from app.routes.meter import meter_bp
     from app.routes.auth import auth_bp
     
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
@@ -38,9 +39,12 @@ def create_app(config_name='default'):
     app.register_blueprint(complaint_bp, url_prefix='/api/complaint')
     app.register_blueprint(reservation_bp, url_prefix='/api/reservation')
     app.register_blueprint(notification_bp, url_prefix='/api/notification')
+    app.register_blueprint(meter_bp, url_prefix='/api/meter')
     
     with app.app_context():
         if not scheduler.running:
+            from app.tasks import setup_scheduled_tasks
+            setup_scheduled_tasks(app)
             scheduler.start()
     
     return app
